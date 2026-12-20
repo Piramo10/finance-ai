@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api } from "@/services/api";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { api } from "@/services/api";
 
 type Category = {
   id: string;
@@ -13,9 +14,19 @@ type Category = {
   type: "INCOME" | "EXPENSE";
 };
 
+type EditableTransaction = {
+  id: string;
+  description: string;
+  amount: number | string;
+  date: string;
+  type: "INCOME" | "EXPENSE";
+  categoryId: string;
+};
+
 type NewTransactionDialogProps = {
   open: boolean;
   initialType?: "INCOME" | "EXPENSE";
+  transaction?: EditableTransaction | null;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
 };
@@ -23,24 +34,45 @@ type NewTransactionDialogProps = {
 export function NewTransactionDialog({
   open,
   initialType = "EXPENSE",
+  transaction = null,
   onOpenChange,
   onSuccess,
 }: NewTransactionDialogProps) {
+  const isEditing = Boolean(transaction);
+
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [type, setType] = useState<"INCOME" | "EXPENSE">("EXPENSE");
   const [categoryId, setCategoryId] = useState("");
   const [date, setDate] = useState("");
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoadingCategories, setIsLoadingCategories] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (open) {
-      setType(initialType);
+    if (!open) {
+      return;
     }
-  }, [open, initialType]);
+
+    if (transaction) {
+      setDescription(transaction.description);
+      setAmount(String(transaction.amount));
+      setType(transaction.type);
+      setCategoryId(transaction.categoryId);
+      setDate(new Date(transaction.date).toISOString().slice(0, 10));
+      setError("");
+      return;
+    }
+
+    setDescription("");
+    setAmount("");
+    setType(initialType);
+    setCategoryId("");
+    setDate("");
+    setError("");
+  }, [open, initialType, transaction]);
 
   useEffect(() => {
     if (!open) {
@@ -51,17 +83,24 @@ export function NewTransactionDialog({
       try {
         setIsLoadingCategories(true);
         setError("");
-        setCategoryId("");
 
         const { data } = await api.get<Category[]>(`/categories?type=${type}`);
 
         setCategories(data);
 
-        if (data.length > 0) {
-          setCategoryId(data[0].id);
-        }
-      } catch (error) {
-        console.error("Erro ao carregar categorias:", error);
+        setCategoryId((currentCategoryId) => {
+          const currentCategoryExists = data.some(
+            (category) => category.id === currentCategoryId,
+          );
+
+          if (currentCategoryExists) {
+            return currentCategoryId;
+          }
+
+          return data[0]?.id ?? "";
+        });
+      } catch (caughtError) {
+        console.error("Erro ao carregar categorias:", caughtError);
         setCategories([]);
         setCategoryId("");
         setError("Não foi possível carregar as categorias.");
@@ -95,24 +134,35 @@ export function NewTransactionDialog({
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    const transactionData = {
+      description,
+      amount: Number(amount),
+      type,
+      categoryId,
+      ...(date ? { date } : {}),
+    };
+
     try {
       setIsSubmitting(true);
       setError("");
 
-      await api.post("/transactions", {
-        description,
-        amount: Number(amount),
-        type,
-        categoryId,
-        ...(date ? { date } : {}),
-      });
+      if (transaction) {
+        await api.patch(`/transactions/${transaction.id}`, transactionData);
+      } else {
+        await api.post("/transactions", transactionData);
+      }
 
       resetForm();
       onOpenChange(false);
       onSuccess?.();
-    } catch (error) {
-      console.error("Erro ao criar transação:", error);
-      setError("Não foi possível criar a transação.");
+    } catch (caughtError) {
+      console.error("Erro ao salvar transação:", caughtError);
+
+      setError(
+        isEditing
+          ? "Não foi possível atualizar a transação."
+          : "Não foi possível criar a transação.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -127,7 +177,9 @@ export function NewTransactionDialog({
       <Card className="w-full max-w-md">
         <CardHeader>
           <div className="flex items-center justify-between gap-4">
-            <CardTitle>Nova transação</CardTitle>
+            <CardTitle>
+              {isEditing ? "Editar transação" : "Nova transação"}
+            </CardTitle>
 
             <Button
               type="button"
@@ -269,7 +321,11 @@ export function NewTransactionDialog({
                   isSubmitting || isLoadingCategories || categories.length === 0
                 }
               >
-                {isSubmitting ? "Salvando..." : "Salvar transação"}
+                {isSubmitting
+                  ? "Salvando..."
+                  : isEditing
+                    ? "Salvar alterações"
+                    : "Salvar transação"}
               </Button>
             </div>
           </form>

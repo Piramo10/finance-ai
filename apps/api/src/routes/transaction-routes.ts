@@ -11,6 +11,10 @@ export async function transactionRoutes(app: FastifyInstance) {
     transactionController.getDashboard(req, res),
   );
 
+  app.get("/dashboard/monthly-flow", (req, res) =>
+    transactionController.getMonthlyFlow(req, res),
+  );
+
   app.get("/categories", (req, res) =>
     transactionController.listCategories(req, res),
   );
@@ -19,6 +23,10 @@ export async function transactionRoutes(app: FastifyInstance) {
 
   app.post("/transactions", (req, res) =>
     transactionController.create(req, res),
+  );
+
+  app.patch("/transactions/:id", (req, res) =>
+    transactionController.update(req, res),
   );
 
   app.delete("/transactions/:id", (req, res) =>

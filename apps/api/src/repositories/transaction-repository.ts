@@ -2,6 +2,15 @@ import { prisma } from "../lib/prisma";
 import { Transaction } from "@prisma/client";
 
 export class TransactionRepository {
+  async update(id: string, userId: string, data: any) {
+    return prisma.transaction.updateMany({
+      where: {
+        id,
+        userId,
+      },
+      data,
+    });
+  }
   async findManyByUserId(userId: string): Promise<Transaction[]> {
     return prisma.transaction.findMany({
       where: { userId },
@@ -17,6 +26,22 @@ export class TransactionRepository {
   async delete(id: string, userId: string) {
     return prisma.transaction.delete({
       where: { id, userId },
+    });
+  }
+
+  async findForMonthlyFlow(userId: string, startDate: Date) {
+    return prisma.transaction.findMany({
+      where: {
+        userId,
+        date: {
+          gte: startDate,
+        },
+      },
+      select: {
+        date: true,
+        type: true,
+        amount: true,
+      },
     });
   }
 

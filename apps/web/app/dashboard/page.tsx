@@ -25,6 +25,7 @@ import {
 import { AuthGuard } from "@/components/auth/auth-guard";
 import { NewTransactionDialog } from "@/components/transactions/new-transaction-dialog";
 import { api } from "@/services/api";
+import { AppSidebar } from "@/components/layout/app-sidebar";
 
 type User = { id: string; name: string; email: string };
 type DashboardData = {
@@ -32,6 +33,11 @@ type DashboardData = {
   income: number;
   expense: number;
   categories: unknown[];
+};
+type MonthlyFlow = {
+  month: string;
+  income: number;
+  expense: number;
 };
 type Transaction = {
   id: string;
@@ -169,6 +175,7 @@ function DashboardContent() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [summary, setSummary] = useState<DashboardData | null>(null);
+  const [monthlyFlow, setMonthlyFlow] = useState<MonthlyFlow[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [transactionType, setTransactionType] = useState<"INCOME" | "EXPENSE">(
@@ -184,12 +191,16 @@ function DashboardContent() {
     Promise.all([
       api.get<DashboardData>("/dashboard"),
       api.get<Transaction[]>("/transactions"),
+      api.get<MonthlyFlow[]>("/dashboard/monthly-flow"),
     ])
-      .then(([dashboard, transactionList]) => {
+      .then(([dashboard, transactionList, monthly]) => {
         setSummary(dashboard.data);
         setTransactions(transactionList.data);
+        setMonthlyFlow(monthly.data);
       })
-      .catch((error) => console.error("Erro ao carregar dashboard:", error));
+      .catch((error) => {
+        console.error("Erro ao carregar dashboard:", error);
+      });
   }, [refresh]);
 
   const categories = useMemo<CategoryTotal[]>(() => {
@@ -231,6 +242,36 @@ function DashboardContent() {
       .join(", ")})`;
   }, [categories]);
 
+  const chartMax = useMemo(() => {
+    const values = monthlyFlow.flatMap((item) => [item.income, item.expense]);
+
+    const highestValue = Math.max(...values, 0);
+
+    return Math.max(highestValue * 1.2, 1000);
+  }, [monthlyFlow]);
+
+  function getChartX(index: number) {
+    const totalMonths = Math.max(monthlyFlow.length - 1, 1);
+
+    return 70 + (index / totalMonths) * 450;
+  }
+
+  function getChartY(value: number) {
+    const chartTop = 30;
+    const chartBottom = 230;
+    const chartHeight = chartBottom - chartTop;
+
+    return chartBottom - (value / chartMax) * chartHeight;
+  }
+
+  const incomePoints = monthlyFlow
+    .map((item, index) => `${getChartX(index)},${getChartY(item.income)}`)
+    .join(" ");
+
+  const expensePoints = monthlyFlow
+    .map((item, index) => `${getChartX(index)},${getChartY(item.expense)}`)
+    .join(" ");
+
   function logout() {
     localStorage.removeItem("finance-token");
     localStorage.removeItem("finance-user");
@@ -245,7 +286,7 @@ function DashboardContent() {
   return (
     <div className="min-h-screen bg-[#020b18] font-sans text-slate-100">
       <div className="lg:grid lg:grid-cols-[268px_minmax(0,1fr)]">
-        <SideBar />
+        <AppSidebar />
         <main className="min-w-0">
           <header className="relative flex h-[73px] items-center border-b border-[#1a2d47] px-6 lg:px-10">
             <p className="text-xl font-bold lg:hidden">
@@ -347,101 +388,72 @@ function DashboardContent() {
                   viewBox="0 0 540 265"
                   className="mt-4 h-[210px] w-full sm:h-[230px] xl:h-[245px]"
                   role="img"
-                  aria-label="Fluxo de caixa ilustrativo"
+                  aria-label="Fluxo de caixa dos últimos seis meses"
                 >
-                  {[30, 80, 130, 180, 230].map((y) => (
-                    <line
-                      key={y}
-                      x1="70"
-                      x2="520"
-                      y1={y}
-                      y2={y}
-                      stroke="#193150"
-                    />
-                  ))}
-                  {[
-                    "R$ 10.000",
-                    "R$ 7.500",
-                    "R$ 5.000",
-                    "R$ 2.500",
-                    "R$ 0",
-                  ].map((label, index) => (
-                    <text
-                      key={label}
-                      x="0"
-                      y={35 + index * 50}
-                      fill="#b4c7e2"
-                      fontSize="12"
-                    >
-                      {label}
-                    </text>
-                  ))}
-                  <path
-                    d="M70 165 C115 145 130 128 160 130 S220 116 250 125 S320 138 350 100 S415 80 430 95 S475 120 520 88 L520 230 L70 230Z"
-                    fill="url(#income)"
-                    opacity=".35"
-                  />
-                  <path
-                    d="M70 190 C110 178 125 165 160 170 S210 155 250 172 S315 184 350 150 S405 142 430 155 S480 170 520 152 L520 230 L70 230Z"
-                    fill="url(#expense)"
-                    opacity=".35"
-                  />
-                  <path
-                    d="M70 165 C115 145 130 128 160 130 S220 116 250 125 S320 138 350 100 S415 80 430 95 S475 120 520 88"
-                    fill="none"
-                    stroke="#21d69b"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M70 190 C110 178 125 165 160 170 S210 155 250 172 S315 184 350 150 S405 142 430 155 S480 170 520 152"
-                    fill="none"
-                    stroke="#fb5c86"
-                    strokeWidth="2"
-                  />
-                  {[
-                    ["70", "165"],
-                    ["160", "130"],
-                    ["250", "125"],
-                    ["350", "100"],
-                    ["430", "95"],
-                    ["520", "88"],
-                  ].map(([cx, cy]) => (
-                    <circle key={cx} cx={cx} cy={cy} r="4" fill="#21d69b" />
-                  ))}
-                  {[
-                    ["70", "190"],
-                    ["160", "170"],
-                    ["250", "172"],
-                    ["350", "150"],
-                    ["430", "155"],
-                    ["520", "152"],
-                  ].map(([cx, cy]) => (
-                    <circle key={cx} cx={cx} cy={cy} r="4" fill="#fb5c86" />
-                  ))}
-                  {["Abr", "Mai", "Jun", "Jul", "Ago", "Set"].map(
-                    (label, index) => (
-                      <text
-                        key={label}
-                        x={70 + index * 90}
-                        y="255"
-                        textAnchor="middle"
-                        fill="#b4c7e2"
-                        fontSize="12"
-                      >
-                        {label}
-                      </text>
-                    ),
+                  {Array.from({ length: 5 }, (_, index) => {
+                    const y = 30 + index * 50;
+                    const value = chartMax - (chartMax / 4) * index;
+
+                    return (
+                      <g key={index}>
+                        <line x1="70" x2="520" y1={y} y2={y} stroke="#193150" />
+
+                        <text x="0" y={y + 5} fill="#b4c7e2" fontSize="12">
+                          {money(value)}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {monthlyFlow.length > 0 && (
+                    <>
+                      <polyline
+                        points={incomePoints}
+                        fill="none"
+                        stroke="#21d69b"
+                        strokeWidth="3"
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+
+                      <polyline
+                        points={expensePoints}
+                        fill="none"
+                        stroke="#fb5c86"
+                        strokeWidth="3"
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+
+                      {monthlyFlow.map((item, index) => (
+                        <g key={item.month}>
+                          <circle
+                            cx={getChartX(index)}
+                            cy={getChartY(item.income)}
+                            r="4"
+                            fill="#21d69b"
+                          />
+
+                          <circle
+                            cx={getChartX(index)}
+                            cy={getChartY(item.expense)}
+                            r="4"
+                            fill="#fb5c86"
+                          />
+
+                          <text
+                            x={getChartX(index)}
+                            y="255"
+                            textAnchor="middle"
+                            fill="#b4c7e2"
+                            fontSize="12"
+                          >
+                            {item.month}
+                          </text>
+                        </g>
+                      ))}
+                    </>
                   )}
-                  <defs>
-                    <linearGradient id="income" x1="0" x2="0" y1="0" y2="1">
-                      <stop stopColor="#21d69b" />
-                      <stop offset="1" stopColor="#21d69b" stopOpacity="0" />
-                    </linearGradient>
-                    <linearGradient id="expense" x1="0" x2="0" y1="0" y2="1">
-                      <stop stopColor="#fb5c86" />
-                      <stop offset="1" stopColor="#fb5c86" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
                 </svg>
               </article>
 

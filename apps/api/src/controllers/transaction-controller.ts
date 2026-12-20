@@ -10,6 +10,18 @@ const createTransactionSchema = z.object({
   date: z.string().optional(),
 });
 
+const updateTransactionSchema = z
+  .object({
+    description: z.string().min(2, "Descrição muito curta").optional(),
+    amount: z.number().gt(0, "O valor deve ser maior que zero").optional(),
+    type: z.enum(["INCOME", "EXPENSE"]).optional(),
+    categoryId: z.string().min(1, "ID de categoria é obrigatório").optional(),
+    date: z.string().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "Informe pelo menos um campo para atualizar.",
+  });
+
 export class TransactionController {
   private transactionService = new TransactionService();
 
@@ -44,6 +56,31 @@ export class TransactionController {
     }
   }
 
+  async update(request: FastifyRequest, reply: FastifyReply) {
+    try {
+      const { user } = request as any;
+      const { id } = request.params as { id: string };
+
+      const data = updateTransactionSchema.parse(request.body);
+
+      const result = await this.transactionService.updateTransaction(
+        id,
+        user.id,
+        data,
+      );
+
+      return reply.status(200).send(result);
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        return reply.status(400).send({
+          errors: error.errors,
+        });
+      }
+
+      throw error;
+    }
+  }
+
   async delete(request: FastifyRequest, reply: FastifyReply) {
     const { user } = request as any;
     const { id } = request.params as { id: string };
@@ -61,6 +98,14 @@ export class TransactionController {
     );
 
     return reply.status(200).send(dashboardData);
+  }
+
+  async getMonthlyFlow(request: FastifyRequest, reply: FastifyReply) {
+    const { user } = request as any;
+
+    const monthlyFlow = await this.transactionService.getMonthlyFlow(user.id);
+
+    return reply.status(200).send(monthlyFlow);
   }
 
   async listCategories(request: FastifyRequest, reply: FastifyReply) {
